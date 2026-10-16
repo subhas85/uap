@@ -3,3 +3,5 @@
 # Survives `hermes gateway install --system` regenerating the main unit.
 [Service]
 WorkingDirectory=${HOME_DIR}/workspace
+Environment=AGENT_BROWSER_EXECUTABLE_PATH=${HOME_DIR}/.local/bin/hermes-chrome
+Environment=AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage

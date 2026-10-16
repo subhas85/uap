@@ -12,7 +12,7 @@ UAP turns a fresh Ubuntu Server install into a quiet, dark, keyboard-driven work
 - Tokyo Night theme across the whole stack (i3 bar, WezTerm, alacritty, rofi, Typora, GTK apps, the boot splash)
 - [Herdr](https://herdr.dev/) as the main terminal/agent window: a persistent tmux-like workspace you can reach from RDP, SSH, or the physical/adminbox screen, with an **Alt+d** rofi launcher entry for the shared session
 - Claude Code installed and auto-starting in a `~/workspace/` hub, with an **Alt+d** rofi launcher entry for a fresh Claude Code session and four built-in permission tiers (`personal-lab`, `engineer`, `staff`, `production-admin`)
-- Optional second surface for the same assistant on Telegram via [Hermes Agent](https://hermes-agent.nousresearch.com/) (recommended), sharing the workspace-hub knowledge layer with Claude Code and Herdr so you can jump between terminal and phone without re-explaining context
+- Optional second surface for the same assistant on Telegram via [Hermes Agent](https://hermes-agent.nousresearch.com/) (recommended), sharing the workspace-hub knowledge layer with Claude Code and Herdr so you can jump between terminal and phone without re-explaining context; Hermes browser tools use Chromium at `/snap/bin/chromium`
 - Optional Agent Reach layer for read/search access to webpages, YouTube transcripts, GitHub, RSS/Atom, Exa, V2EX, and basic Bilibili — with cookie-backed social channels kept off by default
 - The toolchain a dev needs out of the box: Edge, Chrome, btop, bat, glow, Typora, git, build essentials
 
@@ -112,7 +112,7 @@ Future work — fully hands-off provisioning from a hypervisor API (e.g., Proxmo
 - A small daemon that puts the active window title next to the workspace number on the i3 top bar
 - System-wide dark mode (Adwaita-dark for GTK apps; Qt apps follow GTK)
 - Custom Plymouth boot splash (UAP logo on Tokyo Night background — visible on hypervisor console / bare-metal display)
-- **Optional Telegram surface:** [Hermes Agent](https://hermes-agent.nousresearch.com/) (Nous Research, MIT) is the recommended way to reach the same assistant from your phone. Hermes runs as a systemd service, shares `~/workspace/CLAUDE.md` and `~/.hermes/SOUL.md` + memories with Claude Code, and is documented as a UAP component at `ai/hermes-agent/`.
+- **Optional Telegram surface:** [Hermes Agent](https://hermes-agent.nousresearch.com/) (Nous Research, MIT) is the recommended way to reach the same assistant from your phone. Hermes runs as a systemd service, shares `~/workspace/CLAUDE.md` and `~/.hermes/SOUL.md` + memories with Claude Code, uses Chromium at `/snap/bin/chromium` for browser tools/headless page access, and is documented as a UAP component at `ai/hermes-agent/`.
 - **Optional agent reach layer:** [Agent Reach](https://github.com/Panniantong/Agent-Reach) adds read/search access to external content sources (web pages, YouTube subtitles, GitHub, RSS, Exa search, V2EX, basic Bilibili) for Hermes/Claude workflows. UAP documents the core install and safety posture at `ai/agent-reach/`; cookie-backed social channels are not enabled by default.
 - Optional admin-tooling components you can swap for your own — the bundled example, `m365-admin-tools`, installs PowerShell + the `MicrosoftTeams`, `Microsoft.Graph.Teams` and `ExchangeOnlineManagement` modules for operators who manage a Microsoft 365 tenant; drop it if you don't.
 

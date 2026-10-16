@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Stable Chromium/Chrome entrypoint for Hermes browser tooling on UAP.
+# Prefer Agent Browser's managed Chrome because snap Chromium can hang under
+# agent-browser in headless daemon mode. Fall back to system browsers.
+
+latest_managed_chrome=$(ls -d "${HOME}/.agent-browser"/browsers/chrome-*/chrome 2>/dev/null | sort -V | tail -n 1 || true)
+if [ -n "${latest_managed_chrome}" ] && [ -x "${latest_managed_chrome}" ]; then
+  exec "${latest_managed_chrome}" "$@"
+fi
+
+if command -v google-chrome >/dev/null 2>&1; then
+  exec google-chrome "$@"
+fi
+
+if [ -x /snap/bin/chromium ]; then
+  exec /snap/bin/chromium "$@"
+fi
+
+exec chromium "$@"
