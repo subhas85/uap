@@ -118,6 +118,18 @@ elif [ -f "$BASHRC" ] && grep -qsF "$UAP_MARKER" "$BASHRC"; then
   log "~/.bashrc already has the UAP PATH guard — leaving alone."
 fi
 
+# Turn off mouse tracking leaked by a TUI (tmux/herdr/claude) whose SSH session
+# died before it could reset the terminal — otherwise mouse moves print as
+# `35;101;22M` junk at the prompt. Harmless: TUIs re-enable it on start.
+UAP_MOUSE_MARKER='# UAP bootstrap: reset leaked mouse-tracking mode'
+if [ -f "$BASHRC" ] && ! grep -qsF "$UAP_MOUSE_MARKER" "$BASHRC"; then
+  {
+    printf '\n%s\n' "$UAP_MOUSE_MARKER"
+    printf '%s\n' "[ -t 1 ] && printf '\\e[?1000l\\e[?1002l\\e[?1003l\\e[?1006l'"
+  } >> "$BASHRC"
+  log "appended mouse-tracking reset to $BASHRC"
+fi
+
 # --- Get the UAP repo ----------------------------------------------------
 
 if [ -d "$UAP_DIR/.git" ]; then

@@ -109,6 +109,7 @@ Future work — fully hands-off provisioning from a hypervisor API (e.g., Proxmo
 - Browsers: Microsoft Edge, Google Chrome, Chromium (snap), Firefox (snap)
 - Markdown editor: Typora (with Tokyo Night theme installed)
 - Terminal tools: btop, bat, glow (markdown viewer)
+- `~/.bashrc` resets mouse-tracking mode on every interactive shell, so a tmux/herdr session killed by an SSH drop doesn't leave mouse moves printing as `35;101;22M` junk at the next prompt (appended by `bootstrap.sh`)
 - A small daemon that puts the active window title next to the workspace number on the i3 top bar
 - System-wide dark mode (Adwaita-dark for GTK apps; Qt apps follow GTK)
 - Custom Plymouth boot splash (UAP logo on Tokyo Night background — visible on hypervisor console / bare-metal display)
