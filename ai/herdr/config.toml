@@ -4,6 +4,13 @@ agent_panel_sort = "spaces"
 # 0.8.2+: Herdr writes this to the outer terminal title, so the i3 bar
 # (i3-workspace-title daemon) shows the active Herdr Space instead of "alacritty".
 window_title = "{workspace} · {tab}"
+# Distinct shapes per agent state (working/blocked/done/idle), not just colour.
+status_indicators = "symbols"
+# Claude Session/Week % + CPU/RAM pinned top-right; the sidebar copy scrolls away with 11 spaces.
+tab_bar_right = [
+  { type = "command", command = "~/uap/ai/herdr/usage-status.sh", interval_seconds = 30, timeout_seconds = 5 },
+  { type = "datetime", format = "%H:%M" },
+]
 
 [theme]
 name = "tokyo-night"
