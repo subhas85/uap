@@ -9,7 +9,7 @@ status_indicators = "symbols"
 # Claude Session/Week % + CPU/RAM pinned top-right; the sidebar copy scrolls away with 11 spaces.
 tab_bar_right = [
   { type = "command", command = "~/uap/ai/herdr/usage-status.sh", interval_seconds = 30, timeout_seconds = 5 },
-  { type = "datetime", format = "%H:%M" },
+  { type = "datetime", format = "%-I:%M %p" },
 ]
 
 [theme]
