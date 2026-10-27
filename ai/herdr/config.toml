@@ -28,20 +28,12 @@ rows = [
   ["$context"],
 ]
 
-# --- Claude Usage (claude-usage): Session%/Week% quota token, rendered only in the
-# plugin's dedicated top "Claude" mini-space (intentional; do not close that space) ---
-# 0.9.0+ token rules (first match wins). The token is text ("Session 23% | Week 71%"),
-# so this matches the Week bucket by prefix: 100/90s/80s red+bold, 70s yellow.
+# --- Claude Usage (claude-usage) publishes its Session%/Week% token on the plugin's own
+# "Claude" mini-space (do not close that space); usage-status.sh reads it from there. ---
 [ui.sidebar.spaces]
+# Usage + CPU/RAM moved to ui.tab_bar_right (usage-status.sh) so all spaces fit.
 rows = [
   ["state_icon", "workspace"],
-  [{ token = "$claude_usage", rules = [
-      { contains = "Week 100", fg = "#f7768e", bold = true },
-      { contains = "Week 9",   fg = "#f7768e", bold = true },
-      { contains = "Week 8",   fg = "#f7768e", bold = true },
-      { contains = "Week 7",   fg = "#e0af68" },
-  ] }],
-  ["$sys"],
 ]
 
 # Toast delivery (usagebar rate-limit notifications)
