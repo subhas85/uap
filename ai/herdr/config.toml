@@ -7,14 +7,17 @@ window_title = "{workspace} · {tab}"
 
 [theme]
 name = "tokyo-night"
-auto_switch = false
+# Follow the outer terminal: Tabby Solarized Light by day, dark at night.
+auto_switch = true
+dark_name = "tokyo-night"
+light_name = "solarized-light"
 
 # --- Agent Usage (usagebar): per-agent context % + provider rate-limit rows ---
 [ui.sidebar.agents]
 row_gap = 0
 rows = [
   ["state_icon", "tab", "pane"],
-  ["$provider", "$limit"],
+  ["$limit"],
   ["$context"],
 ]
 

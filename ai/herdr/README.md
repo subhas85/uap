@@ -76,6 +76,7 @@ Post-update gotchas seen so far:
 - The claude-usage daemon (`monitor.py daemon`) has no `[[startup]]` hook and its `ensure` is a no-op while a stale pid is alive, so a server relaunch can leave the `Session xx% | Week xx%` row empty (seen 2026-09-21). `sysmeter.sh` doubles as its watchdog: when the `claude_usage` token is missing from the Claude space it invokes the plugin's `stop` + `start` actions, at most once per 10 min. Verified end-to-end (token gone → back within ~20 s).
 - `hermes gateway restart` needs root (system unit): `sudo systemctl restart hermes-gateway.service`.
 - 2026-07-21 (0.7.3 → 0.7.4 handoff): the server's plugin registry was replaced; `install-plugins.sh` re-registers the set idempotently.
+- 2026-10-27 (0.9.1 → 0.9.5 handoff, done by hand: prefix+q to detach → `herdr update --handoff` in the SSH shell → `herdr` to reattach): panes and live Claude agents survived. The `claude` integration then read `outdated (v10 < v11)` — run `herdr integration install claude` after every update (it left `settings.json` unchanged). `herdr plugin update` (0.9.4+) replaces manual plugin bumps.
 
 ### Upgrade hazards (historical, for the runbook)
 
