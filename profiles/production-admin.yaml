@@ -98,6 +98,7 @@ components_enabled:
   - plymouth
   - rofi
   - alacritty
+  - tmux
   - gtk-theme
   - xinitrc
   - desktop-entries

@@ -1,0 +1,81 @@
+# Ctrl+A as prefix (less finger gymnastics than Ctrl+B)
+unbind C-b
+set -g prefix C-a
+bind C-a send-prefix
+
+# Faster escape (important for nvim)
+set -sg escape-time 10
+
+# 256 colors + true color
+set -g default-terminal "tmux-256color"
+set -ga terminal-overrides ",*256col*:Tc"
+# Pre-declare features so tmux skips runtime probing.
+# Without this, tmux sends DA1/DA2/OSC10 queries to the outer terminal at client
+# attach, and replies can leak to the shell as garbage at the prompt.
+set -as terminal-features ",xterm-256color:RGB:hyperlinks:strikethrough:usstyle:overline:sync"
+set -as terminal-features ",alacritty:RGB:hyperlinks:strikethrough:usstyle:overline:sync"
+
+# Mouse on
+set -g mouse on
+
+# Start windows/panes at 1
+set -g base-index 1
+setw -g pane-base-index 1
+set -g renumber-windows on
+
+# Bigger history
+set -g history-limit 50000
+
+# Vim-style pane navigation
+bind h select-pane -L
+bind j select-pane -D
+bind k select-pane -U
+bind l select-pane -R
+
+# Easier splits (keep cwd)
+bind | split-window -h -c "#{pane_current_path}"
+bind - split-window -v -c "#{pane_current_path}"
+
+# Reload config
+bind r source-file ~/.tmux.conf \; display-message "tmux reloaded"
+
+# Theme (colours from identity.theme.*)
+set -g status-position top
+set -g status-style "bg=${BG_HEX},fg=${FG_HEX}"
+set -g status-left-length 40
+set -g status-left "#[fg=${BG_HEX},bg=${ACCENT_HEX},bold] #S #[fg=${ACCENT_HEX},bg=${BG_HEX}]"
+set -g status-right "#[fg=${BORDER_HEX},bg=${BG_HEX}]#[fg=${FG_HEX},bg=${BORDER_HEX}] %a %b %d #[fg=${ACCENT_HEX},bg=${BORDER_HEX}]#[fg=${BG_HEX},bg=${ACCENT_HEX},bold] %H:%M "
+setw -g window-status-format "#[fg=${INACTIVE_HEX},bg=${BG_HEX}] #I:#W "
+setw -g window-status-current-format "#[fg=${BG_HEX},bg=${GREEN_HEX}]#[fg=${BG_HEX},bg=${GREEN_HEX},bold] #I:#W #[fg=${GREEN_HEX},bg=${BG_HEX}]"
+set -g pane-border-style "fg=${BORDER_HEX}"
+set -g pane-active-border-style "fg=${ACCENT_HEX}"
+set -g message-style "bg=${ACCENT_HEX},fg=${BG_HEX}"
+
+# --- Multi-Claude Code workflow ---
+
+# prefix + C : new window already running claude
+bind C new-window -n claude "claude"
+
+# prefix + Tab : last-window toggle
+# (default prefix+l would do this, but you've rebound l to pane-right)
+bind Tab last-window
+
+# --- Plugins (TPM) ---
+# After reload, press: prefix + I  to install
+#                     prefix + U  to update
+#                     prefix + Alt+u  to remove
+set -g @plugin 'tmux-plugins/tpm'
+set -g @plugin 'tmux-plugins/tmux-resurrect'
+set -g @plugin 'tmux-plugins/tmux-continuum'
+set -g @plugin 'tmux-plugins/tmux-yank'
+
+# Persistence: auto-save every 15 min, auto-restore on tmux server start
+set -g @continuum-save-interval '15'
+set -g @continuum-restore 'on'
+
+# Clipboard: mouse-drag selection auto-copies to OS clipboard
+# tmux-yank picks xclip on X11, OSC 52 over SSH, automatically
+set -g @yank_selection_mouse 'clipboard'
+
+# Initialize TPM — must be the LAST line
+run '~/.tmux/plugins/tpm/tpm'

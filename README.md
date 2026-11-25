@@ -110,6 +110,8 @@ Future work — fully hands-off provisioning from a hypervisor API (e.g., Proxmo
 - Markdown editor: Typora (with Tokyo Night theme installed)
 - Terminal tools: btop, bat, glow (markdown viewer)
 - `~/.bashrc` resets mouse-tracking mode on every interactive shell, so a tmux/herdr session killed by an SSH drop doesn't leave mouse moves printing as `35;101;22M` junk at the next prompt (appended by `bootstrap.sh`)
+- `~/.bashrc` exports `COLORFGBG="15;0"` so tmux skips its OSC 11 background-colour probe, whose reply otherwise leaks to the prompt as junk (appended by `bootstrap.sh`)
+- tmux (`tmux` component): Ctrl+A prefix, Tokyo Night status bar, TPM with resurrect/continuum/yank, and `terminal-features` pre-declared for xterm-256color + alacritty so tmux skips its DA1/DA2/OSC 10 probes at attach (their replies leaked to the prompt). Installs `~/.tmux.conf` (an existing, different one is kept as `~/.tmux.conf.uap-bak`) and clones TPM; run `prefix + I` once inside tmux to fetch plugins
 - A small daemon that puts the active window title next to the workspace number on the i3 top bar
 - System-wide dark mode (Adwaita-dark for GTK apps; Qt apps follow GTK)
 - Custom Plymouth boot splash (UAP logo on Tokyo Night background — visible on hypervisor console / bare-metal display)
@@ -133,7 +135,7 @@ profiles/                       # pre-canned identity.yaml files (skip the wizar
   staff.yaml                    # prompts on, no concierge / remote-control; non-technical users
   production-admin.yaml         # prompts on, no autostart; high-stakes access (servers, cloud tenants, client data)
 os/                             # system chrome — what Ubuntu looks like
-  i3/, alacritty/, wezterm/, rofi/, xinitrc/, typora-themes/
+  i3/, alacritty/, tmux/, wezterm/, rofi/, xinitrc/, typora-themes/
   gtk-theme/, plymouth/, xrdp/, workspace-title-daemon/, vm-guest/
   m365-admin-tools/             # PowerShell + Teams / Graph / Exchange Online admin modules
 ai/                             # AI-assistant-facing pieces

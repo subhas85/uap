@@ -130,6 +130,18 @@ if [ -f "$BASHRC" ] && ! grep -qsF "$UAP_MOUSE_MARKER" "$BASHRC"; then
   log "appended mouse-tracking reset to $BASHRC"
 fi
 
+# Tell tmux the terminal is light-on-dark up front so it skips its OSC 11
+# background-colour probe, whose reply otherwise leaks to the prompt as junk.
+# 15;0 = white on black (dark theme).
+UAP_COLORFGBG_MARKER='# UAP bootstrap: pre-declare COLORFGBG (stops tmux OSC 11 probe leak)'
+if [ -f "$BASHRC" ] && ! grep -qsF "$UAP_COLORFGBG_MARKER" "$BASHRC"; then
+  {
+    printf '\n%s\n' "$UAP_COLORFGBG_MARKER"
+    printf '%s\n' 'export COLORFGBG="15;0"'
+  } >> "$BASHRC"
+  log "appended COLORFGBG export to $BASHRC"
+fi
+
 # --- Get the UAP repo ----------------------------------------------------
 
 if [ -d "$UAP_DIR/.git" ]; then

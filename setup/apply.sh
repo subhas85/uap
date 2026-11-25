@@ -893,6 +893,27 @@ install_alacritty() {
     log "alacritty: installed config to $target/alacritty.toml"
 }
 
+install_tmux() {
+    local render="$RENDER_DIR/tmux"
+    local target="$HOME_DIR/.tmux.conf"
+    local tpm="$HOME_DIR/.tmux/plugins/tpm"
+
+    if [ "$DRY_RUN" = 1 ]; then
+        log "tmux: DRY-RUN — would apt install tmux, clone TPM to $tpm, install $target (existing differing file → .uap-bak)"
+        return 0
+    fi
+
+    apt_install tmux git
+    # The config's last line runs TPM; without it every tmux start errors.
+    [ -d "$tpm" ] || git clone -q https://github.com/tmux-plugins/tpm "$tpm"
+    if [ -f "$target" ] && ! cmp -s "$render/tmux.conf" "$target"; then
+        cp -f "$target" "$target.uap-bak"
+        log "tmux: backed up existing config to $target.uap-bak"
+    fi
+    install -m 644 "$render/tmux.conf" "$target"
+    log "tmux: installed $target (plugins: prefix + I inside tmux)"
+}
+
 install_wezterm_package() {
     if dpkg -s wezterm >/dev/null 2>&1; then
         log "wezterm: package already installed"
