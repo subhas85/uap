@@ -309,6 +309,12 @@ If you don't want the autostart on a specific login, kill it after start (`pkill
    ```
    This renders `ai/desktop-entries/claude-workspace.desktop.tmpl` (using `identity.operator.username`, `identity.ai.workspace_hub_name`, and `identity.ai.permission_mode`) into `~/.local/share/applications/`, copies `ai/desktop-entries/claude.png` to `~/.local/share/icons/claude/`, and runs `update-desktop-database`. It also pre-seeds the rofi drun cache (`~/.cache/rofi3.druncache`) so Claude appears first in the launcher immediately, before usage history accumulates. The rofi theme at `os/rofi/tokyo-night.rasi.tmpl` enables `sort: true` so frequency-based ordering takes over after that.
 
+3. **Shell alias `claudr`** — in `~/.bash_aliases`, for launching from any terminal or herdr pane:
+   ```bash
+   alias claudr='claude --permission-mode=bypassPermissions --remote-control'
+   ```
+   `--remote-control` was added 2026-10-31 so herdr-launched sessions are reachable from the Claude app (matches `claudr-b` for the team account).
+
 Both share the same command, so behavior is identical: alacritty in `~/workspace/`, Claude with `bypassPermissions` and remote-control on.
 
 ## Phase 8.62 — Claude Code plugin profile
