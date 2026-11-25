@@ -261,7 +261,7 @@ The workspace hub is built from `identity.ai.workspace_hub_name` and `identity.a
 This:
 - Creates `~/<workspace_hub_name>/` (default `workspace`).
 - For each entry in `identity.ai.subworkspaces[]`, symlinks `~/<name>` → `<hub>/<name>` (skipping any source dir that doesn't exist yet, with a warning).
-- Renders `ai/workspace-hub/CLAUDE.md.tmpl` (the router / Layer 0) into the hub root. The template fills in `identity.os.name`, `identity.os.tagline`, and the subworkspaces list.
+- Renders `ai/workspace-hub/AGENTS.md.tmpl` (the router / Layer 0) into the hub root, with a one-line `CLAUDE.md` that imports it (`@AGENTS.md`). Existing files that differ are kept as `.uap-bak`. The template fills in `identity.os.name`, `identity.os.tagline`, and the subworkspaces list.
 
 For code repos living elsewhere in `$HOME` that should appear under `~/dev/` (not at the hub root), add the symlink manually after `apply.sh`:
 
@@ -269,7 +269,7 @@ For code repos living elsewhere in `$HOME` that should appear under `~/dev/` (no
 ln -sfn ~/dashboard ~/dev/dashboard
 ```
 
-When a new top-level workspace appears later, add it to `identity.ai.subworkspaces[]` and re-run `apply.sh workspace-hub`. The "Out-of-scope" section in the rendered `CLAUDE.md` listing sensitive paths is intentionally template-baked — keep it as is.
+When a new top-level workspace appears later, add it to `identity.ai.subworkspaces[]` and re-run `apply.sh workspace-hub`. The "Out-of-scope" section in the rendered `AGENTS.md` listing sensitive paths is intentionally template-baked — keep it as is.
 
 ## Phase 8.6 — Claude Code autostart
 

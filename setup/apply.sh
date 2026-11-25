@@ -282,7 +282,7 @@ install_workspace_hub() {
     local hub="$HOME_DIR/$WORKSPACE_HUB_NAME"
 
     if [ "$DRY_RUN" = 1 ]; then
-        log "workspace-hub: DRY-RUN — would install CLAUDE.md at $hub, subworkspaces in '$SUBWORKSPACE_MODE' mode"
+        log "workspace-hub: DRY-RUN — would install AGENTS.md + CLAUDE.md at $hub (existing differing files → .uap-bak), subworkspaces in '$SUBWORKSPACE_MODE' mode"
         return 0
     fi
 
@@ -313,8 +313,16 @@ install_workspace_hub() {
         install -d "$hub/$ws"
     done < <(yq '.ai.subworkspaces[]' "$IDENTITY")
 
-    install -m 644 "$render/CLAUDE.md" "$hub/CLAUDE.md"
-    log "workspace-hub: installed CLAUDE.md + subworkspaces ($SUBWORKSPACE_MODE mode) at $hub"
+    # AGENTS.md holds the instructions; CLAUDE.md is a one-line import of it.
+    local f
+    for f in AGENTS.md CLAUDE.md; do
+        if [ -f "$hub/$f" ] && ! cmp -s "$render/$f" "$hub/$f"; then
+            cp -f "$hub/$f" "$hub/$f.uap-bak"
+            log "workspace-hub: backed up existing $f to $hub/$f.uap-bak"
+        fi
+        install -m 644 "$render/$f" "$hub/$f"
+    done
+    log "workspace-hub: installed AGENTS.md + CLAUDE.md + subworkspaces ($SUBWORKSPACE_MODE mode) at $hub"
 }
 
 install_i3() {

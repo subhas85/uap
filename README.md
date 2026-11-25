@@ -141,7 +141,7 @@ os/                             # system chrome — what Ubuntu looks like
 ai/                             # AI-assistant-facing pieces
   herdr/                        # Persistent terminal/agent workspace manager — binary,
                                 #   config.toml, pinned plugin set, CPU/RAM sidebar meter
-  workspace-hub/                # ~/workspace/CLAUDE.md router template (ICM Layer 0)
+  workspace-hub/                # ~/workspace/AGENTS.md router template (ICM Layer 0) + CLAUDE.md import
   desktop-entries/              # rofi launcher + icons for Herdr and "Claude (workspace)"
   hermes-agent/                 # Optional Telegram surface — install + SOUL.md / USER.md / MEMORY.md / systemd drop-in
   agent-reach/                  # Optional read/search capability layer for external content sources

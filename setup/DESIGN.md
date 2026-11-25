@@ -17,7 +17,7 @@ This is the locked design for how UAP separates the **pristine framework** (the 
 │     alacritty/alacritty.toml.tmpl                                      │
 │     …                                                                  │
 │   ai/                       ← AI-layer components                      │
-│     workspace-hub/CLAUDE.md.tmpl                                       │
+│     workspace-hub/AGENTS.md.tmpl                                       │
 │     desktop-entries/claude-workspace.desktop.tmpl                      │
 │     …                                                                  │
 │   workflows/                ← ICM starter pipelines (requirements,     │
