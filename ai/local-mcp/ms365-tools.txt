@@ -1,0 +1,5 @@
+# Softeria ms-365-mcp-server allowlist: read mail + calendar, create drafts. No send/delete/move.
+^(list-mail-messages|list-mail-folders|list-mail-child-folders|list-mail-folder-messages|get-mail-message|get-mail-message-mime|read-mail-text|list-mail-attachments|get-mail-attachment-content)$
+^(create-draft-email|create-reply-draft|create-reply-all-draft|create-forward-draft)$
+^(list-calendars|list-calendar-events|get-calendar-event|get-calendar-view|list-calendar-event-instances)$
+^(verify-login|list-accounts)$

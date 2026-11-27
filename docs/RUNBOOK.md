@@ -295,6 +295,16 @@ Together these mean every login spawns an alacritty running `claude` that's:
 - Bypassing tool-permission prompts (`--permission-mode=bypassPermissions`).
 - Already exposing its session via remote-control — the URL appears in the Claude mobile app immediately and you can also reach it at `https://claude.ai/code/session_<id>`.
 
+**Optional, local-only integrations:** to stop Claude Code from loading the connectors linked to your claude.ai account (Gmail, Google Drive, Microsoft 365, Slack…), add this to `~/.claude/settings.json` under `env`:
+
+```json
+{
+  "env": { "ENABLE_CLAUDEAI_MCP_SERVERS": "false" }
+}
+```
+
+Verify with `claude mcp list`: no `claude.ai …` entries should appear. Then configure mail/calendar as local MCP servers (tokens in local files) instead: see `ai/local-mcp/README.md`. Note this only hides the connectors from Claude Code; to unlink them from the account, disconnect them under claude.ai → Settings → Connectors.
+
 If you don't want the autostart on a specific login, kill it after start (`pkill -f 'claude --permission-mode'`) or remove the `exec` line.
 
 **Manual launch:** two ways beyond the autostart.
