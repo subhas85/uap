@@ -147,6 +147,8 @@ ai/                             # AI-assistant-facing pieces
   agent-reach/                  # Optional read/search capability layer for external content sources
   claude-plugins/               # Claude Code plugin profile: what is in, what is out and why; lean-ctx
                                 #   Hybrid config, ponytail lite, LSPs, per-repo local-scope plugins
+  response-style/               # RESPONSE-STYLE.md: one reply style (STE ~80%) for all agents. Claude imports it
+                                #   (@ in ~/.claude/CLAUDE.md), ~/.codex/AGENTS.md links to it, Hermes SOUL.md copies it
 workflows/                      # reusable workflow patterns (each with its own CLAUDE.md)
   dev/, helpdesk/, incidents/, requirements/
 ```
