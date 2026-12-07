@@ -149,6 +149,9 @@ ai/                             # AI-assistant-facing pieces
                                 #   Hybrid config, ponytail lite, LSPs, per-repo local-scope plugins
   response-style/               # RESPONSE-STYLE.md: one reply style (STE ~80%) for all agents. Claude imports it
                                 #   (@ in ~/.claude/CLAUDE.md), ~/.codex/AGENTS.md links to it, Hermes SOUL.md copies it
+  skills/                       # Personal Claude Code skills, copied to ~/.claude/skills/<name>/
+    choosing-a-model/           #   which Claude model (fable/opus/sonnet/haiku) and effort for a task or subagent;
+                                #   reads current models from the built-in claude-api skill, cites Anthropic's guidance
 workflows/                      # reusable workflow patterns (each with its own CLAUDE.md)
   dev/, helpdesk/, incidents/, requirements/
 ```
