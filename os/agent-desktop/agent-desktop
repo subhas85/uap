@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# agent-desktop: one small virtual desktop for each agent, on the agent's own box.
+# Xvnc (display + VNC) + i3 (agent config) + Chrome (own profile, CDP on localhost),
+# viewed in any browser through noVNC. Downloads go to the shared ~/Downloads.
+# Design: uap/docs/specs/2026-12-08-agent-desktops-design.md
+set -euo pipefail
+
+ROOT=${AGENT_DESKTOP_HOME:-$HOME/.agent-desktops}
+RUN=$ROOT/run PROFILES=$ROOT/profiles PASSFILE=$ROOT/vncpasswd
+I3CONF=${AGENT_DESKTOP_I3CONF:-$HOME/.config/agent-desktop/i3.conf}
+BROWSER=${AGENT_DESKTOP_BROWSER:-$(command -v google-chrome || command -v chromium || true)}
+GEOMETRY=${AGENT_DESKTOP_GEOMETRY:-1600x1000}
+NOVNC=/usr/share/novnc
+SELF=$(readlink -f "$0")
+
+die() { echo "agent-desktop: $*" >&2; exit 1; }
+unit() { echo "agent-desktop-$1"; }
+active() { systemctl --user is-active --quiet "$(unit "$1")"; }
+
+usage() {
+  cat <<'EOF'
+Usage:
+  agent-desktop start <name> [--profile <p>] [--url <url>]   start (or show) a desktop
+  agent-desktop env <name>      print exports for the agent: DISPLAY, CDP URL
+  agent-desktop ls              list desktops: display, profile, RAM, viewer port
+  agent-desktop stop <name>     stop the desktop; the browser profile stays
+  agent-desktop password        print the viewer password
+The profile defaults to <name>. One profile runs in one desktop at a time.
+Viewer: http://127.0.0.1:<web>/vnc.html on the box; over SSH: ssh -L <web>:127.0.0.1:<web> <box>
+EOF
+}
+
+ensure_password() {
+  [ -s "$PASSFILE" ] && return
+  # VNC passwords are 8 characters at most. The viewer only listens on localhost.
+  head -c 6 /dev/urandom | base64 | tr -d '/+=' | head -c 8 > "$ROOT/vncpasswd.txt"
+  chmod 600 "$ROOT/vncpasswd.txt"
+  vncpasswd -f < "$ROOT/vncpasswd.txt" > "$PASSFILE"; chmod 600 "$PASSFILE"
+}
+
+new_profile() {  # first start only: downloads to the shared folder, no prompts
+  local dir=$PROFILES/$1
+  [ -d "$dir/Default" ] && return
+  mkdir -p "$dir/Default"
+  cat > "$dir/Default/Preferences" <<EOF
+{"download":{"default_directory":"$HOME/Downloads","prompt_for_download":false,"directory_upgrade":true},
+ "browser":{"has_seen_welcome_page":true},"session":{"restore_on_startup":1}}
+EOF
+}
+
+show() {  # name
+  # shellcheck disable=SC1090
+  . "$RUN/$1.env"
+  echo "desktop  $1  display=:$N  profile=$PROFILE"
+  echo "viewer   http://127.0.0.1:$WEB/vnc.html?autoconnect=1&resize=remote   (password: agent-desktop password)"
+  echo "agent    export DISPLAY=:$N AGENT_DESKTOP_CDP=http://127.0.0.1:$CDP"
+}
+
+cmd_start() {
+  local name=${1:-} profile="" url="about:blank"; shift || true
+  [[ $name =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || die "name must be lowercase letters, digits, dashes"
+  while [ $# -gt 0 ]; do case $1 in
+    --profile) profile=$2; shift 2;; --url) url=$2; shift 2;; *) die "unknown option $1";; esac; done
+  profile=${profile:-$name}
+  [[ $profile =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || die "bad profile name"
+  if active "$name"; then show "$name"; return; fi
+  [ -x "$BROWSER" ] || die "no Chrome or Chromium found"
+  for f in "$RUN"/*.env; do
+    [ -e "$f" ] || continue; local other; other=$(basename "$f" .env)
+    if grep -qx "PROFILE=$profile" "$f" && active "$other"; then
+      die "profile '$profile' is in use by desktop '$other'"; fi
+  done
+  local n=""
+  for i in $(seq 20 39); do
+    [ -e "/tmp/.X$i-lock" ] || [ -e "/tmp/.X11-unix/X$i" ] || { n=$i; break; }
+  done
+  [ -n "$n" ] || die "no free display in :20-:39"
+  ensure_password; new_profile "$profile"
+  printf 'N=%s\nVNC=%s\nWEB=%s\nCDP=%s\nPROFILE=%s\nURL=%q\n' \
+    "$n" $((5900+n)) $((6060+n)) $((9380+n)) "$profile" "$url" > "$RUN/$name.env"
+  systemd-run --user --quiet --collect --unit "$(unit "$name")" -p KillMode=control-group \
+    "$SELF" _run "$name" >/dev/null
+  # shellcheck disable=SC1090
+  . "$RUN/$name.env"
+  for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/"$WEB") 2>/dev/null && break; sleep 0.2; done
+  show "$name"
+}
+
+cmd_run() {  # runs inside the systemd unit; everything here dies with the unit
+  # shellcheck disable=SC1090
+  . "$RUN/$1.env"
+  Xvnc ":$N" -geometry "$GEOMETRY" -depth 24 -localhost -rfbport "$VNC" -nolisten tcp \
+    -SecurityTypes VncAuth -PasswordFile "$PASSFILE" -AlwaysShared &
+  local xvnc=$!
+  for _ in $(seq 50); do [ -e "/tmp/.X11-unix/X$N" ] && break; sleep 0.1; done
+  export DISPLAY=:$N
+  i3 -c "$I3CONF" &
+  websockify --web "$NOVNC" "127.0.0.1:$WEB" "127.0.0.1:$VNC" >/dev/null 2>&1 &
+  "$BROWSER" --user-data-dir="$PROFILES/$PROFILE" --remote-debugging-port="$CDP" \
+    --no-first-run --no-default-browser-check --password-store=basic \
+    --disable-session-crashed-bubble --hide-crash-restore-bubble --start-maximized \
+    "$URL" >/dev/null 2>&1 &
+  wait "$xvnc"
+}
+
+cmd_ls() {
+  printf '%-16s %-8s %-14s %-8s %-6s %s\n' NAME DISPLAY PROFILE RAM WEB STATE
+  for f in "$RUN"/*.env; do
+    [ -e "$f" ] || continue
+    local name mem state; name=$(basename "$f" .env)
+    # shellcheck disable=SC1090
+    . "$f"
+    if active "$name"; then state=running
+      mem=$(systemctl --user show -p MemoryCurrent --value "$(unit "$name")")
+      [[ $mem =~ ^[0-9]+$ ]] && mem="$((mem/1048576))M" || mem=-
+    else state=stopped mem=-; fi
+    printf '%-16s %-8s %-14s %-8s %-6s %s\n' "$name" ":$N" "$PROFILE" "$mem" "$WEB" "$state"
+  done
+}
+
+cmd_stop() {
+  [ -n "${1:-}" ] || die "stop needs a name"
+  systemctl --user stop "$(unit "$1")" 2>/dev/null || true
+  rm -f "$RUN/$1.env"
+  echo "stopped $1 (profile kept)"
+}
+
+mkdir -p "$RUN" "$PROFILES" "$HOME/Downloads"; chmod 700 "$ROOT"
+case ${1:-} in
+  start) shift; cmd_start "$@";;
+  _run) cmd_run "$2";;
+  env) . "$RUN/${2:?name}.env"; echo "export DISPLAY=:$N AGENT_DESKTOP_CDP=http://127.0.0.1:$CDP";;
+  ls) cmd_ls;;
+  stop) cmd_stop "${2:-}";;
+  password) ensure_password; cat "$ROOT/vncpasswd.txt"; echo;;
+  *) usage;;
+esac

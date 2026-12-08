@@ -380,6 +380,21 @@ install_workspace_title_daemon() {
     log "workspace-title-daemon: installed ${HOME_DIR}/.local/bin/i3-workspace-title (i3 will exec_always launch it)"
 }
 
+install_agent_desktop() {
+    local render="$RENDER_DIR/agent-desktop"
+
+    if [ "$DRY_RUN" = 1 ]; then
+        log "agent-desktop: DRY-RUN — would install Xvnc/noVNC packages and $HOME_DIR/.local/bin/agent-desktop"
+        return 0
+    fi
+
+    apt_install tigervnc-standalone-server tigervnc-tools novnc websockify i3-wm xdotool
+    install -d "$HOME_DIR/.local/bin" "$HOME_DIR/.config/agent-desktop"
+    install -m 755 "$render/agent-desktop" "$HOME_DIR/.local/bin/agent-desktop"
+    install -m 644 "$render/i3.conf" "$HOME_DIR/.config/agent-desktop/i3.conf"
+    log "agent-desktop: installed (run 'agent-desktop' for usage)"
+}
+
 install_desktop_entries() {
     local render="$RENDER_DIR/desktop-entries"
 

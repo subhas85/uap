@@ -1,6 +1,6 @@
 # Agent desktops: one small virtual desktop for each agent, on the agent's own box
 
-Status: proposed, 2026-12-08. Not built yet. `tigervnc-standalone-server` and `xvfb` are installed on the reference box (for the benchmark); `apply.sh` does not install them yet.
+Status: built 2026-12-08 as component `os/agent-desktop` (`apply.sh agent-desktop`). Tested on the reference box: two desktops at once (496 MB and 289 MB), CDP control, the profile lock, a download into the shared `~/Downloads`, a clean stop. The viewer needs a VNC password (`agent-desktop password`) and listens on localhost only.
 
 ## Goal
 
