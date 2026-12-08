@@ -32,6 +32,15 @@ hide_edge_borders smart
 for_window [class="Alacritty"] border pixel 3
 for_window [class="org.wezfurlong.wezterm"] border pixel 3
 
+# Agent-friendly windows: browser pop-ups (OAuth sign-in, "Save as", extension
+# bubbles) float over the page instead of tiling and resizing it. A tiled pop-up
+# moves every element an agent saw in its last screenshot.
+for_window [window_role="pop-up"] floating enable
+for_window [window_role="bubble"] floating enable
+for_window [window_role="dialog"] floating enable
+for_window [window_type="dialog"] floating enable
+for_window [title="^(Save File|Open File|Save As|Open)$"] floating enable
+
 bindsym $mod+Return exec --no-startup-id alacritty
 bindsym $mod+d exec rofi -show drun -show-icons -theme ${HOME_DIR}/.config/rofi/tokyo-night.rasi
 bindsym $mod+q kill
