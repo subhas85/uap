@@ -1,0 +1,8 @@
+# agent-desktop sites: one line per site. `agent-desktop login <desktop> <site>` reads it.
+# Copy to ~/.config/agent-desktop/sites.conf. Holds vault and secret NAMES only, never secrets.
+#
+# name   kind       url                            vault       id-secret-name      secret-secret-name
+# Kind cf-access: a Cloudflare Access service token, traded for the CF_Authorization cookie.
+#app-qa  cf-access  https://qa.app.example.com/    my-vault    cf-svc-client-id    cf-svc-client-secret
+# Kind form: a username and password typed into the login page at <url>. Put it after cf-access.
+#app-qa  form       https://qa.app.example.com/login  my-vault  app-qa-agent-user  app-qa-agent-password

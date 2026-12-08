@@ -98,6 +98,29 @@ Limits:
 - Soft isolation only. All desktops run as one Linux user, so an agent can read another agent's browser profile. Do not sign a shared profile into an account that only one agent may use. Use option D when strong isolation is needed.
 - Same-host browsers share a fingerprint (fonts, screen size, hardware). This matters only for sites that block automation.
 
+## User experience: learned from OpenAI dots, xAI Grok Bot and Meta Muse (2026-12-08)
+
+| Product | Computer | Watching | Sign-in |
+|---|---|---|---|
+| OpenAI dots | one cloud computer per agent | "Your dot's browser" opens a split pane; "Take over", then "Done" | a private sign-in form, outside the conversation; optional saved passwords, asked before reuse |
+| xAI Grok Bot | one Linux VM per account, shared by all bots; one screen per bot | agent-computer view; take control, hand back | the person takes over for passwords, 2FA and CAPTCHAs; masked "secure secret request" |
+| Meta Muse | one Linux VM per user ("you and your Muse share") | Chromium you can "watch and take over at any point" | passwords in a locked container; the "Sentinel" agent swaps stand-in tokens for real credentials on the way out |
+
+What agent-desktop copies:
+
+1. **One link, no client.** The agent runs `agent-desktop url <name>` and gives the person the link. The link opens the live desktop in a browser tab from any device on the tailnet. The person can take control at any time and tells the agent when they are done. This is the "take over / Done" flow, with chat as the hand-back.
+2. **Credentials never enter the conversation.** `agent-desktop login <desktop> <site>` reads secrets from the vault inside its own process and gives the browser a session cookie (Cloudflare Access) or types into the login form over CDP. The agent sees only "signed in" or an error. This is the Muse "Sentinel" pattern with a vault in place of a locked container.
+3. **The person does the steps that need a human:** MFA, passkeys, CAPTCHAs, first sign-in to an SSO account. They do these through the same link.
+4. **Shared files, separate screens,** as in Grok Bot: one box and one `~/Downloads`, one screen and browser profile for each agent. As Grok Bot warns, separate agents are not a security boundary.
+5. **Idle browsers cost nothing:** dots put an idle browser to sleep. Here, stop the desktop. The profile and sessions stay.
+
+## Sign-in design
+
+- Site list: `~/.config/agent-desktop/sites.conf` (on this box, a link to `~/uap.local/agent-desktop/sites.conf`). It holds secret names, never secrets. Format: `sites.conf.example`.
+- Kinds: `cf-access` (service token to `CF_Authorization` cookie) and `form` (username and password typed into the page). Several lines with one site name run in order, for example `cf-access` then `form`.
+- Agent profiles do not save passwords (`credentials_enable_service: false`). Sessions (cookies) stay in the profile until the site ends them. Run `login` again then.
+- The viewer listens only on the Tailscale address (not the LAN). It needs the VNC password, which the link carries. Anyone on the tailnet who has the link can control that browser. A tighter step: a Tailscale grant that allows ports 6080–6099 on this box only from the operator's devices.
+
 ## RDP
 
 1. Keep xrdp until agent desktops have run for two weeks.

@@ -11,6 +11,12 @@ I3CONF=${AGENT_DESKTOP_I3CONF:-$HOME/.config/agent-desktop/i3.conf}
 BROWSER=${AGENT_DESKTOP_BROWSER:-$(command -v google-chrome || command -v chromium || true)}
 GEOMETRY=${AGENT_DESKTOP_GEOMETRY:-1600x1000}
 NOVNC=/usr/share/novnc
+SITES=${AGENT_DESKTOP_SITES:-$HOME/.config/agent-desktop/sites.conf}
+# The viewer listens on the Tailscale address only (never the LAN); localhost without Tailscale.
+TS_IP=$(tailscale ip -4 2>/dev/null | head -1 || true)
+LISTEN=${AGENT_DESKTOP_LISTEN:-${TS_IP:-127.0.0.1}}
+VIEW_HOST=${AGENT_DESKTOP_VIEW_HOST:-$(tailscale status --json 2>/dev/null \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || echo "$LISTEN")}
 SELF=$(readlink -f "$0")
 
 die() { echo "agent-desktop: $*" >&2; exit 1; }
@@ -21,12 +27,15 @@ usage() {
   cat <<'EOF'
 Usage:
   agent-desktop start <name> [--profile <p>] [--url <url>]   start (or show) a desktop
+  agent-desktop url <name>      print the viewer link (open it from any device on the tailnet)
+  agent-desktop login <name> <site>   sign the desktop's browser in to a site from sites.conf;
+                                credentials come from the vault and are never printed
   agent-desktop env <name>      print exports for the agent: DISPLAY, CDP URL
   agent-desktop ls              list desktops: display, profile, RAM, viewer port
   agent-desktop stop <name>     stop the desktop; the browser profile stays
   agent-desktop password        print the viewer password
 The profile defaults to <name>. One profile runs in one desktop at a time.
-Viewer: http://127.0.0.1:<web>/vnc.html on the box; over SSH: ssh -L <web>:127.0.0.1:<web> <box>
+Give the person the link from 'url'. They watch and can take over; they say when they are done.
 EOF
 }
 
@@ -44,16 +53,123 @@ new_profile() {  # first start only: downloads to the shared folder, no prompts
   mkdir -p "$dir/Default"
   cat > "$dir/Default/Preferences" <<EOF
 {"download":{"default_directory":"$HOME/Downloads","prompt_for_download":false,"directory_upgrade":true},
- "browser":{"has_seen_welcome_page":true},"session":{"restore_on_startup":1}}
+ "browser":{"has_seen_welcome_page":true},"session":{"restore_on_startup":1},
+ "credentials_enable_service":false,"credentials_enable_autosignin":false,
+ "profile":{"password_manager_enabled":false}}
 EOF
+}
+
+view_url() {  # name
+  # shellcheck disable=SC1090
+  . "$RUN/$1.env"; ensure_password
+  echo "http://$VIEW_HOST:$WEB/vnc.html?autoconnect=1&reconnect=1&resize=scale&password=$(cat "$ROOT/vncpasswd.txt")"
 }
 
 show() {  # name
   # shellcheck disable=SC1090
   . "$RUN/$1.env"
   echo "desktop  $1  display=:$N  profile=$PROFILE"
-  echo "viewer   http://127.0.0.1:$WEB/vnc.html?autoconnect=1&resize=remote   (password: agent-desktop password)"
+  echo "viewer   $(view_url "$1")"
   echo "agent    export DISPLAY=:$N AGENT_DESKTOP_CDP=http://127.0.0.1:$CDP"
+}
+
+# Sign in without the secret reaching the agent: read it from the vault into this
+# process, trade it for a session cookie, and hand the cookie to Chrome over CDP.
+cmd_login() {  # name site
+  local name=${1:?name} site=${2:?site} kind url vault a b lines
+  active "$name" || die "desktop '$name' is not running"
+  [ -r "$SITES" ] || die "no sites file at $SITES"
+  lines=$(awk -v s="$site" '$1==s' "$SITES"); [ -n "$lines" ] || die "site '$site' not in $SITES"
+  # shellcheck disable=SC1090
+  . "$RUN/$name.env"
+  # A site may have several lines (e.g. cf-access, then form); they run in order.
+  while read -r _ kind url vault a b; do
+  case $kind in
+    cf-access)  # Cloudflare Access service token -> CF_Authorization cookie
+      local cid csec cookie host
+      cid=$(az keyvault secret show --vault-name "$vault" --name "$a" --query value -o tsv) || die "vault read failed"
+      csec=$(az keyvault secret show --vault-name "$vault" --name "$b" --query value -o tsv) || die "vault read failed"
+      cookie=$(curl -s -o /dev/null -D - -H "CF-Access-Client-Id: $cid" -H "CF-Access-Client-Secret: $csec" "$url" \
+        | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: CF_Authorization=\([^;]*\).*/\1/p' | head -1)
+      unset cid csec
+      [ -n "$cookie" ] || die "Access did not return a session cookie for $url"
+      host=$(sed -E 's#^https?://([^/:]+).*#\1#' <<<"$url")
+      printf '%s' "$cookie" | cdp_set_cookie "$CDP" CF_Authorization "$host" "$url" ;;
+    form)  # username + password typed into the page's login form, never printed
+      local user pass
+      user=$(az keyvault secret show --vault-name "$vault" --name "$a" --query value -o tsv) || die "vault read failed"
+      pass=$(az keyvault secret show --vault-name "$vault" --name "$b" --query value -o tsv) || die "vault read failed"
+      USER_JSON=$user PASS_JSON=$pass python3 -c 'import json,os;print(json.dumps({"user":os.environ["USER_JSON"],"pass":os.environ["PASS_JSON"]}))' \
+        | cdp_fill_form "$CDP" "$url"
+      unset user pass ;;
+    *) die "unknown site kind '$kind'";;
+  esac
+  done <<<"$lines"
+  echo "signed in: $site in desktop $name (session lasts as long as the site allows; run login again when it ends)"
+}
+
+cdp_fill_form() {  # cdp-port login-url  ({"user","pass"} JSON on stdin)
+  node -e '
+    const [port, url] = process.argv.slice(1);
+    const cred = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    (async () => {
+      const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+      const ws = new WebSocket(v.webSocketDebuggerUrl); let id = 0; const wait = new Map();
+      const send = (method, params, sessionId) => new Promise((ok, no) => { wait.set(++id, [ok, no]);
+        ws.send(JSON.stringify({ id, method, params, sessionId })); });
+      ws.onmessage = e => { const m = JSON.parse(e.data), w = wait.get(m.id);
+        if (w) { wait.delete(m.id); m.error ? w[1](new Error(m.error.message)) : w[0](m.result); } };
+      await new Promise(r => ws.onopen = r);
+      const origin = new URL(url).origin;
+      const { targetInfos } = await send("Target.getTargets", {});
+      const t = targetInfos.find(t => t.type === "page" && t.url.startsWith(origin));
+      const targetId = t ? t.targetId : (await send("Target.createTarget", { url })).targetId;
+      const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+      const ev = async expr => (await send("Runtime.evaluate", { expression: expr, returnByValue: true }, sessionId)).result.value;
+      await send("Page.navigate", { url }, sessionId);
+      let state = "no-password-field";
+      for (let i = 0; i < 30 && state === "no-password-field"; i++) {
+        await sleep(500);
+        state = await ev(`(() => {
+          const p = document.querySelector("input[type=password]"); if (!p) return "no-password-field";
+          const u = document.querySelector("input[type=email],input[autocomplete=username],input[name*=user i],input[name*=email i]");
+          if (!u) return "no-user-field";
+          const set = (el, val) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, val);
+            el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
+          set(u, ${JSON.stringify(cred.user)}); set(p, ${JSON.stringify(cred.pass)});
+          const b = (p.form || document).querySelector("button[type=submit]") ||
+            [...document.querySelectorAll("button")].find(b => /log ?in|sign ?in/i.test(b.textContent) && !/microsoft|google/i.test(b.textContent));
+          if (b) b.click(); else if (p.form) p.form.requestSubmit(); else return "no-submit-button";
+          return "submitted"; })()`);
+      }
+      await sleep(4000);
+      const now = await ev("location.href");
+      ws.close();
+      if (state !== "submitted") throw new Error(state);
+      if (now.split("?")[0] === url.split("?")[0]) throw new Error("still on the login page after submit: check the account");
+    })().catch(e => { console.error("form login: " + e.message); process.exit(1); });
+  ' "$@"
+}
+
+cdp_set_cookie() {  # cdp-port name host url  (cookie value on stdin)
+  node -e '
+    const [port, name, domain, url] = process.argv.slice(1);
+    const value = require("fs").readFileSync(0, "utf8").trim();
+    (async () => {
+      const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+      const ws = new WebSocket(v.webSocketDebuggerUrl); let id = 0; const wait = new Map();
+      const send = (method, params) => new Promise((ok, no) => { wait.set(++id, [ok, no]);
+        ws.send(JSON.stringify({ id, method, params })); });
+      ws.onmessage = e => { const m = JSON.parse(e.data), w = wait.get(m.id);
+        if (w) { wait.delete(m.id); m.error ? w[1](new Error(m.error.message)) : w[0](m.result); } };
+      await new Promise(r => ws.onopen = r);
+      await send("Storage.setCookies", { cookies: [{ name, value, domain, path: "/", secure: true,
+        httpOnly: true, sameSite: "None" }] });
+      await send("Target.createTarget", { url });
+      ws.close();
+    })().catch(e => { console.error("cdp: " + e.message); process.exit(1); });
+  ' "$@"
 }
 
 cmd_start() {
@@ -95,7 +211,7 @@ cmd_run() {  # runs inside the systemd unit; everything here dies with the unit
   for _ in $(seq 50); do [ -e "/tmp/.X11-unix/X$N" ] && break; sleep 0.1; done
   export DISPLAY=:$N
   i3 -c "$I3CONF" &
-  websockify --web "$NOVNC" "127.0.0.1:$WEB" "127.0.0.1:$VNC" >/dev/null 2>&1 &
+  websockify --web "$NOVNC" "$LISTEN:$WEB" "127.0.0.1:$VNC" >/dev/null 2>&1 &
   "$BROWSER" --user-data-dir="$PROFILES/$PROFILE" --remote-debugging-port="$CDP" \
     --no-first-run --no-default-browser-check --password-store=basic \
     --disable-session-crashed-bubble --hide-crash-restore-bubble --start-maximized \
@@ -129,6 +245,8 @@ mkdir -p "$RUN" "$PROFILES" "$HOME/Downloads"; chmod 700 "$ROOT"
 case ${1:-} in
   start) shift; cmd_start "$@";;
   _run) cmd_run "$2";;
+  url) view_url "${2:?name}";;
+  login) cmd_login "${2:-}" "${3:-}";;
   env) . "$RUN/${2:?name}.env"; echo "export DISPLAY=:$N AGENT_DESKTOP_CDP=http://127.0.0.1:$CDP";;
   ls) cmd_ls;;
   stop) cmd_stop "${2:-}";;
