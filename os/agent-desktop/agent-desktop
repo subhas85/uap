@@ -6,7 +6,8 @@
 set -euo pipefail
 
 ROOT=${AGENT_DESKTOP_HOME:-$HOME/.agent-desktops}
-RUN=$ROOT/run PROFILES=$ROOT/profiles PASSFILE=$ROOT/vncpasswd
+RUN=$ROOT/run PROFILES=$ROOT/profiles PASSFILE=$ROOT/vncpasswd TOKENS=$ROOT/tokens
+PLUGIN_DIR=${AGENT_DESKTOP_PLUGIN_DIR:-$HOME/.config/agent-desktop}
 I3CONF=${AGENT_DESKTOP_I3CONF:-$HOME/.config/agent-desktop/i3.conf}
 BROWSER=${AGENT_DESKTOP_BROWSER:-$(command -v google-chrome || command -v chromium || true)}
 GEOMETRY=${AGENT_DESKTOP_GEOMETRY:-1600x1000}
@@ -27,7 +28,9 @@ usage() {
   cat <<'EOF'
 Usage:
   agent-desktop start <name> [--profile <p>] [--url <url>]   start (or show) a desktop
-  agent-desktop url <name>      print the viewer link (open it from any device on the tailnet)
+  agent-desktop url <name> [--ttl 1h]   print a new viewer link (any device on the tailnet);
+                                it stops working after the TTL (30m, 2h, 1d; default 1h)
+  agent-desktop revoke <name>   end every link for the desktop now and drop open viewers
   agent-desktop login <name> <site>   sign the desktop's browser in to a site from sites.conf;
                                 credentials come from the vault and are never printed
   agent-desktop env <name>      print exports for the agent: DISPLAY, CDP URL
@@ -59,17 +62,39 @@ new_profile() {  # first start only: downloads to the shared folder, no prompts
 EOF
 }
 
-view_url() {  # name
+# Each link carries its own random token; the token plugin refuses it after expiry.
+view_url() {  # name [ttl]
+  local name=${1:?name} ttl=${2:-1h} n secs tok exp now f
+  active "$name" || die "desktop '$name' is not running"
   # shellcheck disable=SC1090
-  . "$RUN/$1.env"; ensure_password
-  echo "http://$VIEW_HOST:$WEB/vnc.html?autoconnect=1&reconnect=1&resize=scale&password=$(cat "$ROOT/vncpasswd.txt")"
+  . "$RUN/$name.env"; ensure_password
+  n=${ttl%[smhd]}; [[ $n =~ ^[0-9]+$ ]] || die "ttl must look like 30m, 2h or 1d"
+  case $ttl in *s) secs=$n;; *m) secs=$((n*60));; *h) secs=$((n*3600));; *d) secs=$((n*86400));;
+    *) die "ttl must look like 30m, 2h or 1d";; esac
+  mkdir -p "$TOKENS/$name"; chmod 700 "$TOKENS"
+  now=$(date +%s)
+  for f in "$TOKENS/$name"/*; do [ -f "$f" ] && [ "$(cat "$f")" -le "$now" ] && rm -f "$f"; done
+  tok=$(head -c 24 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
+  exp=$((now + secs)); echo "$exp" > "$TOKENS/$name/$tok"
+  echo "http://$VIEW_HOST:$WEB/vnc.html?autoconnect=1&reconnect=1&resize=scale&password=$(cat "$ROOT/vncpasswd.txt")&path=websockify%3Ftoken%3D$tok"
+  echo "expires $(TZ=${AGENT_DESKTOP_TZ:-America/Toronto} date -d "@$exp" '+%a %b %-d, %-I:%M %p %Z')"
+}
+
+drop_viewers() {  # name: close every open viewer connection
+  [ -f "$RUN/$1.wsk" ] && pkill -P "$(cat "$RUN/$1.wsk")" 2>/dev/null || true
+}
+
+cmd_revoke() {
+  [ -n "${1:-}" ] || die "revoke needs a name"
+  rm -rf "${TOKENS:?}/$1"; drop_viewers "$1"
+  echo "revoked every link for $1"
 }
 
 show() {  # name
   # shellcheck disable=SC1090
   . "$RUN/$1.env"
   echo "desktop  $1  display=:$N  profile=$PROFILE"
-  echo "viewer   $(view_url "$1")"
+  view_url "$1" | sed '1s/^/viewer   /; 2s/^/         /'
   echo "agent    export DISPLAY=:$N AGENT_DESKTOP_CDP=http://127.0.0.1:$CDP"
 }
 
@@ -211,12 +236,21 @@ cmd_run() {  # runs inside the systemd unit; everything here dies with the unit
   for _ in $(seq 50); do [ -e "/tmp/.X11-unix/X$N" ] && break; sleep 0.1; done
   export DISPLAY=:$N
   i3 -c "$I3CONF" &
-  websockify --web "$NOVNC" "$LISTEN:$WEB" "127.0.0.1:$VNC" >/dev/null 2>&1 &
+  mkdir -p "$TOKENS/$1"
+  PYTHONPATH="$PLUGIN_DIR" websockify --web "$NOVNC" --token-plugin agent_desktop_tokens.ExpiringTokens \
+    --token-source "$TOKENS/$1:$VNC" "$LISTEN:$WEB" >/dev/null 2>&1 &
+  echo $! > "$RUN/$1.wsk"
   "$BROWSER" --user-data-dir="$PROFILES/$PROFILE" --remote-debugging-port="$CDP" \
     --no-first-run --no-default-browser-check --password-store=basic \
     --disable-session-crashed-bubble --hide-crash-restore-bubble --start-maximized \
     "$URL" >/dev/null 2>&1 &
-  wait "$xvnc"
+  # Drop viewers once no link is valid, so an open tab ends when its link expires.
+  local now f live
+  while kill -0 "$xvnc" 2>/dev/null; do
+    sleep 15; now=$(date +%s); live=0
+    for f in "$TOKENS/$1"/*; do [ -f "$f" ] && [ "$(cat "$f")" -gt "$now" ] && { live=1; break; }; done
+    [ "$live" = 1 ] || drop_viewers "$1"
+  done
 }
 
 cmd_ls() {
@@ -237,7 +271,7 @@ cmd_ls() {
 cmd_stop() {
   [ -n "${1:-}" ] || die "stop needs a name"
   systemctl --user stop "$(unit "$1")" 2>/dev/null || true
-  rm -f "$RUN/$1.env"
+  rm -rf "$RUN/$1.env" "$RUN/$1.wsk" "${TOKENS:?}/$1"
   echo "stopped $1 (profile kept)"
 }
 
@@ -245,7 +279,8 @@ mkdir -p "$RUN" "$PROFILES" "$HOME/Downloads"; chmod 700 "$ROOT"
 case ${1:-} in
   start) shift; cmd_start "$@";;
   _run) cmd_run "$2";;
-  url) view_url "${2:?name}";;
+  url) [ "${3:-}" = --ttl ] && view_url "${2:?name}" "${4:?ttl}" || view_url "${2:?name}";;
+  revoke) cmd_revoke "${2:-}";;
   login) cmd_login "${2:-}" "${3:-}";;
   env) . "$RUN/${2:?name}.env"; echo "export DISPLAY=:$N AGENT_DESKTOP_CDP=http://127.0.0.1:$CDP";;
   ls) cmd_ls;;

@@ -392,6 +392,7 @@ install_agent_desktop() {
     install -d "$HOME_DIR/.local/bin" "$HOME_DIR/.config/agent-desktop"
     install -m 755 "$render/agent-desktop" "$HOME_DIR/.local/bin/agent-desktop"
     install -m 644 "$render/i3.conf" "$HOME_DIR/.config/agent-desktop/i3.conf"
+    install -m 644 "$render/agent_desktop_tokens.py" "$HOME_DIR/.config/agent-desktop/agent_desktop_tokens.py"
     # Site list is per box (secret names only): keep it in uap.local, link it into place.
     if [ -f "$LOCAL_DIR/agent-desktop/sites.conf" ]; then
         ln -sf "$LOCAL_DIR/agent-desktop/sites.conf" "$HOME_DIR/.config/agent-desktop/sites.conf"
