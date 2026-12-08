@@ -592,6 +592,14 @@ ai/claude-plugins/install.sh
 # 5. uv-managed Python CLIs (yt-dlp etc.)
 uv tool upgrade --all
 
+# 6. .NET SDKs. /usr/bin/dotnet (apt, 8.0.x) stays first on PATH; extra SDKs live user-local in ~/.dotnet
+#    (8.0.420/421 and, since 2026-12-08, 10.0.x for workbench2 after its .NET 10 move in #1554). Builds that
+#    need .NET 10 run with: export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
+#    Same command to install on a fresh box or to move to the latest 10.0 patch (official script, no sudo):
+curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+bash /tmp/dotnet-install.sh --channel 10.0 --install-dir ~/.dotnet --no-path
+~/.dotnet/dotnet --list-sdks
+
 # 6. Reboot when the kernel or libc moved. needrestart shows what is still running old binaries
 #    (dbus, logind, xrdp, docker cannot be restarted in place without dropping the desktop).
 cat /var/run/reboot-required.pkgs 2>/dev/null; sudo needrestart -b | grep NEEDRESTART-SVC
