@@ -168,11 +168,11 @@ cdp_fill_form() {  # cdp-port login-url  ({"user","pass"} JSON on stdin)
           if (b) b.click(); else if (p.form) p.form.requestSubmit(); else return "no-submit-button";
           return "submitted"; })()`);
       }
-      await sleep(4000);
-      const now = await ev("location.href");
+      if (state !== "submitted") { ws.close(); throw new Error(state); }
+      let now = url;  // success = the app leaves the login URL (some apps take several seconds)
+      for (let i = 0; i < 40 && now.split("?")[0] === url.split("?")[0]; i++) { await sleep(500); now = await ev("location.href"); }
       ws.close();
-      if (state !== "submitted") throw new Error(state);
-      if (now.split("?")[0] === url.split("?")[0]) throw new Error("still on the login page after submit: check the account");
+      if (now.split("?")[0] === url.split("?")[0]) throw new Error("still on the login page after 20 s: check the account");
     })().catch(e => { console.error("form login: " + e.message); process.exit(1); });
   ' "$@"
 }
@@ -184,14 +184,22 @@ cdp_set_cookie() {  # cdp-port name host url  (cookie value on stdin)
     (async () => {
       const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
       const ws = new WebSocket(v.webSocketDebuggerUrl); let id = 0; const wait = new Map();
-      const send = (method, params) => new Promise((ok, no) => { wait.set(++id, [ok, no]);
-        ws.send(JSON.stringify({ id, method, params })); });
+      const send = (method, params, sessionId) => new Promise((ok, no) => { wait.set(++id, [ok, no]);
+        ws.send(JSON.stringify({ id, method, params, sessionId })); });
       ws.onmessage = e => { const m = JSON.parse(e.data), w = wait.get(m.id);
         if (w) { wait.delete(m.id); m.error ? w[1](new Error(m.error.message)) : w[0](m.result); } };
       await new Promise(r => ws.onopen = r);
       await send("Storage.setCookies", { cookies: [{ name, value, domain, path: "/", secure: true,
         httpOnly: true, sameSite: "None" }] });
-      await send("Target.createTarget", { url });
+      // Reuse a tab already on this site (or a blank one); open a new tab only if none.
+      const { targetInfos } = await send("Target.getTargets", {});
+      const origin = new URL(url).origin;
+      const t = targetInfos.find(t => t.type === "page" && t.url.startsWith(origin))
+             || targetInfos.find(t => t.type === "page" && t.url === "about:blank");
+      if (t) {
+        const { sessionId } = await send("Target.attachToTarget", { targetId: t.targetId, flatten: true });
+        await send("Page.navigate", { url }, sessionId);
+      } else await send("Target.createTarget", { url });
       ws.close();
     })().catch(e => { console.error("cdp: " + e.message); process.exit(1); });
   ' "$@"
