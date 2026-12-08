@@ -30,6 +30,28 @@ Results:
 3. The browser is 90% of the cost. The window manager choice (i3, XFCE, none) is noise. XFCE adds 200–450 MB for a full session, which is the only big desktop-layer cost.
 4. RDP is not heavy (41 MB). Remove it for reliability (blank-session bugs on reconnect), not for RAM.
 
+## What others run (research, 2026-12-08)
+
+| Project | Display | WM / desktop | Viewer | Browser model | Notes |
+|---|---|---|---|---|---|
+| Anthropic computer-use demo | Xvfb | mutter + tint2 | noVNC | one per container | reference for Claude computer use |
+| E2B Desktop (and its Surf agent) | Xvfb | XFCE | x11vnc + noVNC, stream URL | one per sandbox | hosted; screenshot-action loop |
+| Modal Browser Use example | Xvfb 1280x720 | none stated | x11vnc + websockify + noVNC | one sandbox per task, ends after the task | headless by default, headed only to watch |
+| Vercel AI SDK computer-use template | Xvnc | openbox | noVNC + websockify | one per sandbox | same shape as option A |
+| Kernel `kernel-images` (Apache-2.0) | headful Chromium | openbox + tint2 | noVNC, or WebRTC from Neko ("much faster than VNC") | one per deployment | asks for 8 GB per image; records MP4 |
+| "Deck" (klymentiev.com, one 32 GB server) | Xvfb `:20`, `:21`… | Fluxbox | VNC per deck in a dashboard | one Chrome profile per agent | ~300 MB per deck, 8 decks; API, then CDP, then vision |
+| WrapVM | Xvfb | XFCE | web viewer on 6080 | one shared Chrome, CDP 9222 | `agent-browser` for CDP, `agent-desktop` for AT-SPI |
+| Manus-style open sandboxes (ai-manus, AIO) | Xvfb | — | x11vnc + websockify | one per sandbox | downloads read back through a file API |
+
+Findings:
+
+1. The common stack is a virtual X display, a small window manager, Chrome with CDP and noVNC. Option A is this stack with fewer parts: Xvnc does the work of Xvfb plus x11vnc in one process.
+2. XFCE appears in hosted products, where the cost is the customer's. Self-hosters on one server use Fluxbox, openbox or mutter.
+3. Most projects give each agent its own browser. A shared Chrome (WrapVM) saves RAM but agents collide.
+4. Container projects need a file API to get downloads back. Option A does not, because the agent and the browser share one disk.
+5. Tokens cost more than RAM. Accessibility-tree snapshots over CDP (Playwright MCP, `agent-browser`) use far fewer tokens than screenshots. Agents should use screenshots only when the DOM route fails.
+6. Problems that others reported with long-lived Chrome: restore banners after a crash, self-updates, and MV3 extension service workers that stop.
+
 ## Options
 
 | Option | RAM for each agent | Viewer from any OS | Downloads on agent's disk | Isolation | Setup |
@@ -66,6 +88,9 @@ Rules:
 - **Two ways to drive the browser.** CDP (Playwright, chrome-devtools MCP) for DOM work, which is fast and cheap. `DISPLAY=:N` with `xdotool` and screenshots for pixel work and non-browser apps.
 - **Viewer stays on the tailnet.** Xvnc and websockify listen on `127.0.0.1`. `tailscale serve` publishes the noVNC page over HTTPS to the tailnet only. No public port.
 - **i3-min config:** no bar, no keybindings for agents to trip on, pop-ups and dialogs float (same rules as `os/i3/i3-config.tmpl`).
+- **Control order (from the "Deck" project):** a CLI or API when one exists, then CDP with accessibility snapshots, then screenshots with `xdotool`. Each step costs more tokens than the one before.
+- **Chrome hygiene:** start each Chrome with `--no-first-run --no-default-browser-check --disable-session-crashed-bubble --hide-crash-restore-bubble`. Updates come only from apt, and needrestart must not restart a running desktop.
+- **Viewer upgrade path:** noVNC first. If the view lags, change to WebRTC (Neko, as in `kernel-images`). Nothing else in the design changes.
 - **Herdr link:** label the agent's terminal with its viewer URL (`hc label <t> desktop=<url>`). The Herdr app has no web view (not in the docs, checked 2026-12-08), so the URL opens in a normal browser tab.
 
 Limits:
@@ -97,3 +122,11 @@ For each mode: start the display, start i3 with `default_border pixel 1`, start 
 - KasmVNC differences from TigerVNC: https://github.com/kasmtech/KasmVNC
 - Xpra HTML5 client: https://github.com/Xpra-org/xpra-html5
 - Herdr docs (no web or VNC view): https://herdr.dev/llms.txt
+- E2B Desktop template: https://e2b.dev/docs/template/examples/desktop
+- Modal, Browser Use over VNC: https://modal.com/docs/examples/computer_use_vnc
+- Vercel AI SDK computer-use template: https://vercel.com/templates/other/ai-sdk-computer-use
+- Kernel images: https://github.com/kernel/kernel-images
+- WrapVM: https://www.everydev.ai/tools/wrapvm
+- Manus-style sandbox: https://docsearch.algolia.com/mcp/docs/repo/simpleyyt/ai-manus
+- Browser MCP token costs: https://testdino.com/blog/playwright-mcp-token-cost
+- Cloud browser comparison: https://browser-use.com/posts/best-browser-infrastructure-for-ai-agents
