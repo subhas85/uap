@@ -119,7 +119,9 @@ What agent-desktop copies:
 - Site list: `~/.config/agent-desktop/sites.conf` (on this box, a link to `~/uap.local/agent-desktop/sites.conf`). It holds secret names, never secrets. Format: `sites.conf.example`.
 - Kinds: `cf-access` (service token to `CF_Authorization` cookie) and `form` (username and password typed into the page). Several lines with one site name run in order, for example `cf-access` then `form`.
 - Agent profiles do not save passwords (`credentials_enable_service: false`). Sessions (cookies) stay in the profile until the site ends them. Run `login` again then.
-- The viewer listens only on the Tailscale address (not the LAN). It needs the VNC password, which the link carries. Anyone on the tailnet who has the link can control that browser. A tighter step: a Tailscale grant that allows ports 6080–6099 on this box only from the operator's devices.
+- The viewer listens only on the Tailscale address (not the LAN).
+- **Links expire.** `agent-desktop url <name> [--ttl 1h]` makes a new random token for each link; a websockify token plugin (`agent_desktop_tokens.py`) refuses it after the TTL. A watcher in the desktop closes open viewers within 15 s once no link is valid. `agent-desktop revoke <name>` ends every link at once. Tested 2026-12-08: a 20 s link connected, was dropped at 34 s, and did not reconnect; an unknown token got no screen.
+- Keep agent credentials in a vault of their own, apart from staff passwords, so they can be shared with the people who build and test with agents without sharing anything else.
 
 ## RDP
 
